@@ -7,7 +7,26 @@
  * card; raw-editor edits re-parse the whole document.
  */
 import './style.css';
-import { createIcons } from 'lucide';
+import {
+  Cake,
+  Check,
+  CircleCheck,
+  ClipboardPaste,
+  ContactRound,
+  Copy,
+  Download,
+  FileDown,
+  Globe,
+  ImageDown,
+  Mail,
+  MapPin,
+  Phone,
+  QrCode,
+  RotateCcw,
+  TriangleAlert,
+  Upload,
+  createIcons,
+} from 'lucide';
 import QRCode from 'qrcode';
 import {
   getProperties,
@@ -102,8 +121,41 @@ function refreshRawFromCards(): void {
 
 /* --------------------------------- render --------------------------------- */
 
+/**
+ * Every icon the app uses (static markup + the dynamic preview rows).
+ * lucide 0.545 requires an icons object — bare `createIcons()` throws
+ * "Please provide an icons object", and that throw used to abort the
+ * whole render after the builder, leaving the preview card and QR blank.
+ * Selective imports keep the bundle small (vs. importing all 1,862).
+ * The try/catch is a second guard: icon rendering must never again be
+ * able to block the preview, batch table, or QR code.
+ */
+const ICONS = {
+  Cake,
+  Check,
+  CircleCheck,
+  ClipboardPaste,
+  ContactRound,
+  Copy,
+  Download,
+  FileDown,
+  Globe,
+  ImageDown,
+  Mail,
+  MapPin,
+  Phone,
+  QrCode,
+  RotateCcw,
+  TriangleAlert,
+  Upload,
+};
+
 function refreshIcons(): void {
-  createIcons();
+  try {
+    createIcons({ icons: ICONS });
+  } catch (err) {
+    console.warn('Icon render failed:', err);
+  }
 }
 
 function renderVersionToggle(): void {
@@ -344,8 +396,13 @@ async function renderQr(): Promise<void> {
   if (!card) return;
   const text = serializeCard(card, state.version);
   try {
+    // Backing store is 440px even though the canvas displays at 320px:
+    // the demo card is 624 chars (QR version 19, 93 modules), so at a
+    // 220px backing each module is ~2px and the code is effectively
+    // unscannable — jsQR could not decode it, and neither could a phone.
+    // At 440px the modules are ~4.5px and the same data decodes cleanly.
     await QRCode.toCanvas(canvas, text, {
-      width: 220,
+      width: 440,
       margin: 1,
       color: { dark: '#000000', light: '#ffffff' },
       errorCorrectionLevel: 'M',

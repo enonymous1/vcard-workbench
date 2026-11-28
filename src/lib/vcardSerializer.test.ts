@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseVCard } from './vcardParser';
 import {
   buildCard,
+  escapeStructured,
   escapeValue,
   foldLine,
   serializeCard,
@@ -56,6 +57,43 @@ describe('serializeCard', () => {
     const out = serializeCard(card);
     expect(out).toContain('FN:Ada\\, Dr.');
     expect(out).toContain('NOTE:line1\\nline2');
+  });
+
+  it('keeps structural separators bare in N, ADR, ORG, CATEGORIES, NICKNAME', () => {
+    // Regression: escapeValue used to escape every `;` and `,`, so the
+    // exported N was a single component ("Lovelace;Ada;…") and CATEGORIES
+    // a single category — any real phone/importer scanning the QR would
+    // have imported a garbled name and address. Separators stay bare;
+    // commas/semicolons *inside* a component are still escaped.
+    const card = buildCard(
+      {
+        fn: 'Ada Lovelace',
+        nFamily: 'Lovelace',
+        nGiven: 'Ada',
+        nAdditional: 'Augusta',
+        nPrefix: 'Dr.',
+        org: 'Analytical Engine Co.;Research',
+        adr: ';;12 St James Square;London;;SW1Y 4LE;United Kingdom',
+        categories: 'mathematics,computing,history',
+        // A `;` inside a nickname is content, not a separator (`,` is
+        // NICKNAME's separator), so it must still be escaped.
+        nickname: 'Ada;The Enchantress',
+      },
+      '4.0',
+    );
+    const out = serializeCard(card);
+    expect(out).toContain('N:Lovelace;Ada;Augusta;Dr.;\r\n');
+    expect(out).toContain('ORG:Analytical Engine Co.;Research\r\n');
+    expect(out).toContain('ADR:;;12 St James Square;London;;SW1Y 4LE;United Kingdom\r\n');
+    expect(out).toContain('CATEGORIES:mathematics,computing,history\r\n');
+    expect(out).toContain('NICKNAME:Ada\\;The Enchantress\r\n');
+    expect(out).not.toContain('N:Lovelace\\;');
+    expect(out).not.toContain('CATEGORIES:mathematics\\,');
+  });
+
+  it('escapeStructured escapes inside components only', () => {
+    expect(escapeStructured('a;b,c;d', ';')).toBe('a;b\\,c;d');
+    expect(escapeStructured('a,b;c,d', ',')).toBe('a,b\\;c,d');
   });
 
   it('respects a version override', () => {

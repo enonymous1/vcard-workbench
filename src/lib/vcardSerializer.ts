@@ -19,6 +19,29 @@ export function escapeValue(value: string): string {
 }
 
 /**
+ * Properties whose value is a list of components joined by `;` (RFC 6350 §6:
+ * N has 5 components, ADR has 7, ORG is name + org units). The `;` between
+ * components is structural and must stay bare — escaping it would collapse
+ * the whole value into a single component for any real reader. Each
+ * component is escaped on its own, then re-joined with a bare `;`.
+ */
+const SEMICOLON_STRUCTURED = new Set(['N', 'ADR', 'ORG']);
+
+/**
+ * Properties whose value is a comma-separated list (CATEGORIES, NICKNAME):
+ * same rule as above, with `,` as the structural separator.
+ */
+const COMMA_STRUCTURED = new Set(['CATEGORIES', 'NICKNAME']);
+
+/** Escape each component of a structured value, keeping separators bare. */
+export function escapeStructured(value: string, separator: ';' | ','): string {
+  return value
+    .split(separator)
+    .map((part) => escapeValue(part))
+    .join(separator);
+}
+
+/**
  * Fold one logical line at 75 octets per RFC 2426 §5.8.1 / RFC 6350 §3.2.
  * Folding is byte-aware (UTF-8 octets, never splitting a multi-byte
  * character) and inserts CRLF + a single space as the continuation marker.
@@ -60,7 +83,13 @@ function serializeProperty(prop: VCardProperty): string {
   const encodingRaw = prop.params['ENCODING'];
   const encoding = encodingRaw === undefined ? '' : Array.isArray(encodingRaw) ? encodingRaw[0] : encodingRaw;
   const isBase64 = /^base64$/i.test(encoding) || encoding === 'b' || encoding === 'B';
-  const value = isBase64 ? prop.rawValue : escapeValue(prop.value);
+  const value = isBase64
+    ? prop.rawValue
+    : SEMICOLON_STRUCTURED.has(prop.name)
+      ? escapeStructured(prop.value, ';')
+      : COMMA_STRUCTURED.has(prop.name)
+        ? escapeStructured(prop.value, ',')
+        : escapeValue(prop.value);
   return foldLine(`${head}:${value}`);
 }
 
