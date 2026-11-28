@@ -38,9 +38,10 @@ import { buildCard, serializeCard, serializeCards } from './lib/vcardSerializer'
 import { FIELD_REFERENCE, type FieldReference } from './lib/specReference';
 import { SAMPLES } from './lib/samples';
 import { VERSION_EXAMPLES, differingLines } from './lib/versionComparison';
+import { ALTERNATIVE_EXAMPLES, ALTERNATIVE_STATUSES } from './lib/alternatives';
 
 type LeftTab = 'builder' | 'raw';
-type RightTab = 'preview' | 'batch' | 'reference' | 'versions';
+type RightTab = 'preview' | 'batch' | 'reference' | 'versions' | 'alternatives';
 
 interface State {
   cards: VCard[];
@@ -176,6 +177,7 @@ function renderTabs(): void {
     batch: 'tab-batch',
     reference: 'tab-reference',
     versions: 'tab-versions',
+    alternatives: 'tab-alternatives',
   };
   for (const [tab, id] of Object.entries(leftMap) as [LeftTab, string][]) {
     $(id).classList.toggle('active', state.leftTab === tab);
@@ -190,6 +192,7 @@ function renderTabs(): void {
   $('pane-batch').classList.toggle('hidden', state.rightTab !== 'batch');
   $('pane-reference').classList.toggle('hidden', state.rightTab !== 'reference');
   $('pane-versions').classList.toggle('hidden', state.rightTab !== 'versions');
+  $('pane-alternatives').classList.toggle('hidden', state.rightTab !== 'alternatives');
   $('card-count-badge').textContent =
     state.cards.length === 1 ? '1 contact' : `${state.cards.length} contacts`;
 }
@@ -579,6 +582,81 @@ function renderVersions(): void {
   refreshIcons();
 }
 
+function renderAlternatives(): void {
+  const box = $('alternative-compare');
+  box.innerHTML = `
+    <p class="mb-3 text-xs leading-relaxed text-zinc-500">
+      The same contact — Ada Lovelace — in the four formats that are real
+      serializations of contact data. These are <span class="text-zinc-300">read-only examples</span>:
+      the workbench parses, builds, and exports vCard only, and nothing here
+      loads into the editor. The question each one answers is the same —
+      <span class="text-zinc-300">why does vCard still win?</span> — and the
+      answer is in the shapes below: JSON is easier to parse, XML is verbose,
+      and MECARD is smaller but drops everything a QR code does not need.
+    </p>
+    <div class="space-y-4">
+      ${ALTERNATIVE_EXAMPLES.map((ex) => `
+      <section class="overflow-hidden rounded-xl border border-[#1F1F2E] bg-[#000000]">
+        <div class="flex flex-wrap items-center gap-2 border-b border-[#1F1F2E] px-4 py-3">
+          <h3 class="font-mono text-base font-bold text-[#22D3EE]">${escapeHtml(ex.name)}</h3>
+          <span class="text-xs text-zinc-500">${ex.year} · ${escapeHtml(ex.spec)}</span>
+          <span class="rounded bg-[#1F1F2E] px-1.5 py-0.5 text-xs text-zinc-300">${escapeHtml(ex.status)}</span>
+          <button type="button" data-copy-alt="${ex.id}" class="action-btn ml-auto">
+            <i data-lucide="copy" class="h-4 w-4"></i>Copy ${escapeHtml(ex.name)}
+          </button>
+        </div>
+        <p class="px-4 pt-3 text-sm text-zinc-300">${escapeHtml(ex.blurb)}</p>
+        <ul class="list-disc space-y-1 px-4 py-2 pl-8 text-xs leading-relaxed text-zinc-400">
+          ${ex.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}
+        </ul>
+        <pre class="overflow-x-auto border-t border-[#1F1F2E] p-4 font-mono text-[12px] leading-5 text-zinc-300">${escapeHtml(ex.text)}</pre>
+        <p class="border-t border-[#1F1F2E] px-4 py-2 text-right text-xs text-zinc-600">${ex.text.length} characters</p>
+      </section>`).join('')}
+    </div>
+    <h3 class="mb-2 mt-6 text-sm font-semibold text-zinc-200">The rest of the field — status only, no full example</h3>
+    <div class="overflow-x-auto rounded-lg border border-[#1F1F2E]">
+      <table class="w-full text-left text-sm">
+        <thead>
+          <tr class="border-b border-[#1F1F2E] bg-[#000000] text-xs uppercase tracking-wide text-zinc-500">
+            <th class="px-3 py-2">Format</th><th class="px-3 py-2">Era</th>
+            <th class="px-3 py-2">Serialization</th><th class="px-3 py-2">Status</th>
+            <th class="px-3 py-2">Why it is (or is not) here</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${ALTERNATIVE_STATUSES.map((s) => `
+            <tr class="border-b border-[#1F1F2E] align-top last:border-0">
+              <td class="px-3 py-2 font-medium">${escapeHtml(s.name)}</td>
+              <td class="px-3 py-2 text-zinc-400">${escapeHtml(s.era)}</td>
+              <td class="px-3 py-2 text-zinc-400">${escapeHtml(s.serialization)}</td>
+              <td class="px-3 py-2 text-zinc-300">${escapeHtml(s.status)}</td>
+              <td class="px-3 py-2 text-xs leading-relaxed text-zinc-400">${escapeHtml(s.note)}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+  for (const btn of box.querySelectorAll<HTMLButtonElement>('[data-copy-alt]')) {
+    btn.addEventListener('click', async () => {
+      const ex = ALTERNATIVE_EXAMPLES.find((a) => a.id === btn.dataset.copyAlt);
+      if (!ex) return;
+      try {
+        await navigator.clipboard.writeText(ex.text);
+        const original = btn.innerHTML;
+        btn.innerHTML = '<i data-lucide="check" class="h-4 w-4"></i>Copied!';
+        refreshIcons();
+        window.setTimeout(() => {
+          btn.innerHTML = original;
+          refreshIcons();
+        }, 1500);
+      } catch {
+        // Clipboard unavailable: nothing to fall back to for a read-only
+        // example, so leave the text visible for manual selection.
+      }
+    });
+  }
+  refreshIcons();
+}
+
 function renderAll(): void {
   renderVersionToggle();
   renderTabs();
@@ -593,6 +671,7 @@ function renderAll(): void {
   renderBatch();
   renderReference();
   renderVersions();
+  renderAlternatives();
   refreshIcons();
 }
 
@@ -670,6 +749,7 @@ function wire(): void {
   $('tab-batch').addEventListener('click', () => { state.rightTab = 'batch'; renderTabs(); });
   $('tab-reference').addEventListener('click', () => { state.rightTab = 'reference'; renderTabs(); });
   $('tab-versions').addEventListener('click', () => { state.rightTab = 'versions'; renderTabs(); });
+  $('tab-alternatives').addEventListener('click', () => { state.rightTab = 'alternatives'; renderTabs(); });
 
   // Version toggle
   $('version-30').addEventListener('click', () => setVersion('3.0'));
