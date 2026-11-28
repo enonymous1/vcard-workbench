@@ -37,9 +37,10 @@ import {
 import { buildCard, serializeCard, serializeCards } from './lib/vcardSerializer';
 import { FIELD_REFERENCE, type FieldReference } from './lib/specReference';
 import { SAMPLES } from './lib/samples';
+import { VERSION_EXAMPLES, differingLines } from './lib/versionComparison';
 
 type LeftTab = 'builder' | 'raw';
-type RightTab = 'preview' | 'batch' | 'reference';
+type RightTab = 'preview' | 'batch' | 'reference' | 'versions';
 
 interface State {
   cards: VCard[];
@@ -174,6 +175,7 @@ function renderTabs(): void {
     preview: 'tab-preview',
     batch: 'tab-batch',
     reference: 'tab-reference',
+    versions: 'tab-versions',
   };
   for (const [tab, id] of Object.entries(leftMap) as [LeftTab, string][]) {
     $(id).classList.toggle('active', state.leftTab === tab);
@@ -187,6 +189,7 @@ function renderTabs(): void {
   $('pane-preview').classList.toggle('hidden', state.rightTab !== 'preview');
   $('pane-batch').classList.toggle('hidden', state.rightTab !== 'batch');
   $('pane-reference').classList.toggle('hidden', state.rightTab !== 'reference');
+  $('pane-versions').classList.toggle('hidden', state.rightTab !== 'versions');
   $('card-count-badge').textContent =
     state.cards.length === 1 ? '1 contact' : `${state.cards.length} contacts`;
 }
@@ -525,6 +528,57 @@ function flashLine(lineNumber: number): void {
   }
 }
 
+function renderVersions(): void {
+  const box = $('version-compare');
+  const diff = differingLines(VERSION_EXAMPLES);
+  box.innerHTML = `
+    <p class="mb-3 text-xs leading-relaxed text-zinc-500">
+      The same contact — Ada Lovelace — written as vCard 2.1, 3.0, and 4.0.
+      Highlighted lines are the ones that differ between versions; everything
+      else is the same contact, byte for byte.
+      <span class="text-zinc-300">1996 · v2.1 (Versit) → 1998 · v3.0 (RFC 2426) → 2011 · v4.0 (RFC 6350).</span>
+      3.0 is still the safest export; 4.0 is the current spec; 2.1 is legacy only.
+    </p>
+    <div class="space-y-4">
+      ${VERSION_EXAMPLES.map((ex) => `
+      <section class="overflow-hidden rounded-xl border border-[#1F1F2E] bg-[#000000]">
+        <div class="flex flex-wrap items-center gap-2 border-b border-[#1F1F2E] px-4 py-3">
+          <h3 class="font-mono text-base font-bold text-[#22D3EE]">vCard ${ex.version}</h3>
+          <span class="text-xs text-zinc-500">${ex.year} · ${escapeHtml(ex.spec)}</span>
+          <span class="rounded px-1.5 py-0.5 text-xs ${ex.status === 'supported' ? 'bg-emerald-400/20 text-emerald-300' : 'bg-amber-400/20 text-amber-300'}">${ex.status === 'supported' ? 'supported' : 'best-effort only'}</span>
+          <button type="button" data-load-version="${ex.id}" class="action-btn ml-auto">
+            <i data-lucide="download" class="h-4 w-4"></i>Load ${ex.version} into the editor
+          </button>
+        </div>
+        <p class="px-4 pt-3 text-sm text-zinc-300">${escapeHtml(ex.blurb)}</p>
+        <ul class="list-disc space-y-1 px-4 py-2 pl-8 text-xs leading-relaxed text-zinc-400">
+          ${ex.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}
+        </ul>
+        <pre class="overflow-x-auto border-t border-[#1F1F2E] p-4 font-mono text-[12px] leading-5">${ex.vcf
+          .split(/\r\n|\n/)
+          .filter((l) => l !== '')
+          .map((line) =>
+            diff.has(line)
+              ? `<span class="block rounded bg-amber-400/15 px-1 text-amber-200">${escapeHtml(line)}</span>`
+              : `<span class="block px-1 text-zinc-300">${escapeHtml(line)}</span>`,
+          )
+          .join('')}</pre>
+      </section>`).join('')}
+    </div>`;
+  for (const btn of box.querySelectorAll<HTMLButtonElement>('[data-load-version]')) {
+    btn.addEventListener('click', () => {
+      const ex = VERSION_EXAMPLES.find((v) => v.id === btn.dataset.loadVersion);
+      if (!ex) return;
+      // 2.1 loads best-effort (parser warns UNSUPPORTED_VERSION); 3.0/4.0
+      // load normally and set the version toggle to match.
+      loadText(ex.vcf, ex.id === '2.1' ? undefined : ex.id);
+      state.leftTab = 'raw';
+      renderTabs();
+    });
+  }
+  refreshIcons();
+}
+
 function renderAll(): void {
   renderVersionToggle();
   renderTabs();
@@ -538,6 +592,7 @@ function renderAll(): void {
   renderPreview();
   renderBatch();
   renderReference();
+  renderVersions();
   refreshIcons();
 }
 
@@ -614,6 +669,7 @@ function wire(): void {
   $('tab-preview').addEventListener('click', () => { state.rightTab = 'preview'; renderTabs(); });
   $('tab-batch').addEventListener('click', () => { state.rightTab = 'batch'; renderTabs(); });
   $('tab-reference').addEventListener('click', () => { state.rightTab = 'reference'; renderTabs(); });
+  $('tab-versions').addEventListener('click', () => { state.rightTab = 'versions'; renderTabs(); });
 
   // Version toggle
   $('version-30').addEventListener('click', () => setVersion('3.0'));
