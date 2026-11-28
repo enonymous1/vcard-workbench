@@ -1,0 +1,288 @@
+/**
+ * Interactive vCard field reference — RFC 2426 (vCard 3.0) vs RFC 6350 (vCard 4.0).
+ * Each entry powers the Field Reference tab: clicking a property highlights
+ * its line in the raw editor and shows the rules below.
+ */
+
+export type RfcStatus = 'both' | 'v3-only' | 'v4-only';
+
+export interface FieldReference {
+  /** Property name, e.g. `FN`. */
+  name: string;
+  /** Which RFCs define the property. */
+  status: RfcStatus;
+  /** Whether a conforming card must carry it. */
+  required: boolean;
+  /** Short human description. */
+  description: string;
+  /** Value syntax, e.g. `Family;Given;Additional;Prefix;Suffix`. */
+  syntax: string;
+  /** Example line as it appears in a `.vcf` file. */
+  example: string;
+  /** Notes on v3 ↔ v4 differences and gotchas. */
+  notes: string;
+}
+
+export const FIELD_REFERENCE: FieldReference[] = [
+  {
+    name: 'BEGIN',
+    status: 'both',
+    required: true,
+    description: 'Opens a vCard block. Must be exactly `BEGIN:VCARD`.',
+    syntax: 'BEGIN:VCARD',
+    example: 'BEGIN:VCARD',
+    notes: 'Every card starts here. A file may contain many BEGIN/END blocks (a batch export).',
+  },
+  {
+    name: 'VERSION',
+    status: 'both',
+    required: true,
+    description: 'The vCard version this card conforms to.',
+    syntax: '3.0 | 4.0',
+    example: 'VERSION:4.0',
+    notes: 'Must appear immediately after BEGIN. This workbench supports 3.0 and 4.0 only — 2.1 parses best-effort with a warning and is never exported.',
+  },
+  {
+    name: 'FN',
+    status: 'both',
+    required: true,
+    description: 'Formatted name — the display name of the contact.',
+    syntax: 'text',
+    example: 'FN:Ada Lovelace',
+    notes: 'The only required property besides VERSION in both RFCs. Usually derived from N, but FN is what readers actually display.',
+  },
+  {
+    name: 'N',
+    status: 'both',
+    required: false,
+    description: 'Structured name, split into five components.',
+    syntax: 'Family;Given;Additional;Prefix;Suffix',
+    example: 'N:Lovelace;Ada;Augusta;Dr.;',
+    notes: 'Exactly 5 semicolon-separated components — empty ones still count (note the trailing `;`). Fewer or more triggers a MALFORMED_N warning.',
+  },
+  {
+    name: 'NICKNAME',
+    status: 'both',
+    required: false,
+    description: 'Familiar name(s) for the contact, comma-separated.',
+    syntax: 'text[,text…]',
+    example: 'NICKNAME:Ada,The Enchantress',
+    notes: 'vCard 3.0 allows multiple comma-separated values; vCard 4.0 allows multiple NICKNAME properties instead.',
+  },
+  {
+    name: 'PHOTO',
+    status: 'both',
+    required: false,
+    description: 'Photo of the contact — inline data or a URI.',
+    syntax: 'URI | inline BASE64',
+    example: 'PHOTO;MEDIATYPE=image/jpeg:/photos/ada.jpg',
+    notes: 'v3: `PHOTO;ENCODING=b;TYPE=JPEG:<base64>`. v4: `PHOTO;MEDIATYPE=image/jpeg:<base64>` or a plain URI. This workbench preserves BASE64 payloads verbatim and renders them via data URI when a mediatype is known.',
+  },
+  {
+    name: 'BDAY',
+    status: 'both',
+    required: false,
+    description: 'Birth date of the contact.',
+    syntax: 'YYYYMMDD | YYYY-MM-DD',
+    example: 'BDAY:18151210',
+    notes: 'v3 uses the compact `YYYYMMDD` form; v4 prefers ISO `YYYY-MM-DD` (and allows partial dates like `--1210`).',
+  },
+  {
+    name: 'ANNIVERSARY',
+    status: 'v4-only',
+    required: false,
+    description: 'Date of marriage or equivalent anniversary.',
+    syntax: 'YYYY-MM-DD',
+    example: 'ANNIVERSARY:18430708',
+    notes: 'vCard 4.0 only. Using it under a 3.0 header triggers a V4_ONLY_IN_V3 warning.',
+  },
+  {
+    name: 'GENDER',
+    status: 'v4-only',
+    required: false,
+    description: 'Gender of the contact (free text or a single letter).',
+    syntax: 'F | M | O | N | U [;free text]',
+    example: 'GENDER:F',
+    notes: 'vCard 4.0 only — there is no GENDER in RFC 2426. Values: F, M, O (other), N (none), U (unknown), optionally followed by free text after a semicolon.',
+  },
+  {
+    name: 'KIND',
+    status: 'v4-only',
+    required: false,
+    description: 'What the card describes: a person, group, org, location, or thing.',
+    syntax: 'individual | group | org | location | application',
+    example: 'KIND:individual',
+    notes: 'vCard 4.0 only. Defaults to `individual` when absent. Useful for distinguishing a group card from a person card.',
+  },
+  {
+    name: 'ADR',
+    status: 'both',
+    required: false,
+    description: 'Structured postal address (7 components).',
+    syntax: 'PO Box;Extended;Street;City;Region;Postal Code;Country',
+    example: 'ADR;TYPE=work:;;12 St James Square;London;;SW1Y 4LE;United Kingdom',
+    notes: 'All 7 components, empty ones included. TYPE distinguishes work/home. Semicolons inside a component must be escaped as `\\;`.',
+  },
+  {
+    name: 'TEL',
+    status: 'both',
+    required: false,
+    description: 'Telephone number.',
+    syntax: 'tel URI | plain text',
+    example: 'TEL;TYPE=work,voice:+44 20 7946 0958',
+    notes: 'v4 prefers the `tel:` URI form (`TEL;VALUE=uri:tel:+44-20-7946-0958`). TYPE values like work, home, cell, voice, fax combine with commas.',
+  },
+  {
+    name: 'EMAIL',
+    status: 'both',
+    required: false,
+    description: 'Email address.',
+    syntax: 'text',
+    example: 'EMAIL;TYPE=work:ada@analytical.example',
+    notes: 'TYPE=work/home/other. Multiple EMAIL lines are normal — one per address.',
+  },
+  {
+    name: 'IMPP',
+    status: 'both',
+    required: false,
+    description: 'Instant-messaging handle.',
+    syntax: 'URI',
+    example: 'IMPP;TYPE=personal:xmpp:ada@jabber.example',
+    notes: 'v4 requires a URI scheme (xmpp:, sip:, etc.). In v3 a bare handle was common; the parser keeps whatever the file has.',
+  },
+  {
+    name: 'URL',
+    status: 'both',
+    required: false,
+    description: 'Homepage or other URL associated with the contact.',
+    syntax: 'URI',
+    example: 'URL:https://example.com/ada',
+    notes: 'Any valid URI. Multiple URL lines allowed.',
+  },
+  {
+    name: 'ORG',
+    status: 'both',
+    required: false,
+    description: 'Organization name, optionally with units separated by semicolons.',
+    syntax: 'text[;unit…]',
+    example: 'ORG:Analytical Engine Co.;Research',
+    notes: 'Semicolons separate org from organisational units — they are structural here, not escaped.',
+  },
+  {
+    name: 'TITLE',
+    status: 'both',
+    required: false,
+    description: 'Job title within the organization.',
+    syntax: 'text',
+    example: 'TITLE:Chief Analytical Officer',
+    notes: 'Pairs with ORG and ROLE. Free text.',
+  },
+  {
+    name: 'ROLE',
+    status: 'both',
+    required: false,
+    description: 'Role or occupation (broader than TITLE).',
+    syntax: 'text',
+    example: 'ROLE:Mathematician',
+    notes: 'TITLE is the position; ROLE is the function. Both are optional and independent.',
+  },
+  {
+    name: 'NOTE',
+    status: 'both',
+    required: false,
+    description: 'Free-form note about the contact.',
+    syntax: 'text',
+    example: 'NOTE:Met at the 1843 Engine symposium\\, follow up in Q1.',
+    notes: 'Commas, semicolons and newlines inside NOTE must be escaped (`\\,`, `\\;`, `\\n`). Long notes fold across lines — see line folding.',
+  },
+  {
+    name: 'CATEGORIES',
+    status: 'both',
+    required: false,
+    description: 'Tags / categories for the contact.',
+    syntax: 'text[,text…]',
+    example: 'CATEGORIES:mathematics,computing,history',
+    notes: 'Comma-separated list. In v4, categories are also expressible as multiple values; the comma form works in both.',
+  },
+  {
+    name: 'UID',
+    status: 'both',
+    required: false,
+    description: 'Globally unique identifier for this card.',
+    syntax: 'URI | text',
+    example: 'UID:urn:uuid:3f9d4c2a-1b7e-4a5d-9c0e-8f1a2b3c4d5e',
+    notes: 'Lets two systems recognise the same contact across exports. Generate a UUID — never reuse one across different people.',
+  },
+  {
+    name: 'REV',
+    status: 'both',
+    required: false,
+    description: 'Revision timestamp of the card.',
+    syntax: 'YYYYMMDDTHHMMSSZ',
+    example: 'REV:20261128T143000Z',
+    notes: 'UTC timestamp of the last change. v4 also allows the ISO form with dashes and colons.',
+  },
+  {
+    name: 'TZ',
+    status: 'both',
+    required: false,
+    description: 'Time zone of the contact.',
+    syntax: 'text | UTC offset',
+    example: 'TZ:Europe/London',
+    notes: 'v3 used offsets like `-05:00` or text names; v4 prefers IANA names such as `Europe/London`.',
+  },
+  {
+    name: 'GEO',
+    status: 'both',
+    required: false,
+    description: 'Geographic coordinates.',
+    syntax: 'latitude;longitude',
+    example: 'GEO:51.5074;-0.1278',
+    notes: 'v3: `GEO:51.5074;-0.1278`. v4: `GEO:geo:51.5074,-0.1278` (comma, geo: URI). Both forms parse here.',
+  },
+  {
+    name: 'LANGUAGE',
+    status: 'v4-only',
+    required: false,
+    description: 'Language(s) the contact uses, as a language tag.',
+    syntax: 'language tag',
+    example: 'LANGUAGE:en-GB',
+    notes: 'vCard 4.0 only. Use BCP 47 tags (`en`, `fr-CA`, `ja`). There is no LANGUAGE property in RFC 2426.',
+  },
+  {
+    name: 'FBURL',
+    status: 'v4-only',
+    required: false,
+    description: 'Free/busy URL for calendar availability.',
+    syntax: 'URI',
+    example: 'FBURL:https://calendar.example/ada/freebusy',
+    notes: 'vCard 4.0 only, alongside CALURI / CALADRURI / CAPURI. Triggers a V4_ONLY_IN_V3 warning under a 3.0 header.',
+  },
+  {
+    name: 'XML',
+    status: 'v4-only',
+    required: false,
+    description: 'Inline XML data associated with the contact.',
+    syntax: 'XML',
+    example: 'XML:<card xmlns="urn:example">…</card>',
+    notes: 'vCard 4.0 only. Rarely used; preserved verbatim by the parser like any other property.',
+  },
+  {
+    name: 'X-*',
+    status: 'both',
+    required: false,
+    description: 'Vendor / custom extension properties.',
+    syntax: 'anything',
+    example: 'X-SOCIALPROFILE;TYPE=twitter:https://x.com/ada',
+    notes: 'Any property starting with `X-` is a private extension. This workbench preserves unknown X-* properties verbatim through parse → edit → export, with no data loss.',
+  },
+  {
+    name: 'END',
+    status: 'both',
+    required: true,
+    description: 'Closes a vCard block. Must be exactly `END:VCARD`.',
+    syntax: 'END:VCARD',
+    example: 'END:VCARD',
+    notes: 'A card missing END:VCARD still parses, but carries an UNCLOSED_CARD warning.',
+  },
+];

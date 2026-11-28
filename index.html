@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="vCard Workbench — a client-side vCard (.vcf) parser, validator, and generator for vCard 3.0 and 4.0. Everything runs in your browser; nothing is uploaded."
+    />
+    <title>vCard Workbench — Parser &amp; Generator</title>
+  </head>
+  <body class="bg-[#000000] text-zinc-100 antialiased">
+    <div id="app" class="flex min-h-screen flex-col">
+      <!-- Persistent header -->
+      <header class="sticky top-0 z-20 border-b border-[#1F1F2E] bg-[#000000]/95 backdrop-blur">
+        <div class="mx-auto flex w-full max-w-[1600px] flex-wrap items-center gap-3 px-4 py-3">
+          <div class="flex items-center gap-2.5">
+            <span class="grid h-9 w-9 place-items-center rounded-lg bg-gradient-to-br from-[#22D3EE] to-[#818CF8] text-black">
+              <i data-lucide="contact-round" class="h-5 w-5"></i>
+            </span>
+            <div class="leading-tight">
+              <h1 class="text-base font-bold tracking-tight">vCard Workbench</h1>
+              <p class="text-xs text-zinc-500">Parser · Validator · Generator — 100% client-side</p>
+            </div>
+          </div>
+
+          <div class="ml-auto flex flex-wrap items-center gap-2">
+            <!-- Version toggle -->
+            <div
+              class="flex items-center rounded-lg border border-[#1F1F2E] bg-[#0D0D12] p-0.5"
+              role="group"
+              aria-label="vCard version"
+            >
+              <button
+                id="version-30"
+                class="rounded-md px-3 py-1.5 text-sm font-medium text-zinc-400 transition hover:text-zinc-100"
+                type="button"
+              >
+                3.0
+              </button>
+              <button
+                id="version-40"
+                class="rounded-md px-3 py-1.5 text-sm font-medium text-zinc-400 transition hover:text-zinc-100"
+                type="button"
+              >
+                4.0
+              </button>
+            </div>
+
+            <!-- Load sample dropdown -->
+            <select
+              id="sample-select"
+              aria-label="Load sample .vcf"
+              class="h-9 rounded-lg border border-[#1F1F2E] bg-[#0D0D12] px-2.5 text-sm text-zinc-200 outline-none focus:border-[#22D3EE]"
+            >
+              <option value="">Load Sample .vcf…</option>
+            </select>
+
+            <button
+              id="upload-btn"
+              type="button"
+              class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#1F1F2E] bg-[#0D0D12] px-3 text-sm font-medium text-zinc-200 transition hover:border-[#22D3EE] hover:text-[#22D3EE]"
+            >
+              <i data-lucide="upload" class="h-4 w-4"></i><span class="hidden sm:inline">Open .vcf</span>
+            </button>
+            <button
+              id="paste-btn"
+              type="button"
+              class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#1F1F2E] bg-[#0D0D12] px-3 text-sm font-medium text-zinc-200 transition hover:border-[#22D3EE] hover:text-[#22D3EE]"
+            >
+              <i data-lucide="clipboard-paste" class="h-4 w-4"></i><span class="hidden sm:inline">Paste</span>
+            </button>
+            <button
+              id="reset-btn"
+              type="button"
+              class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#1F1F2E] bg-[#0D0D12] px-3 text-sm font-medium text-zinc-200 transition hover:border-red-400 hover:text-red-400"
+            >
+              <i data-lucide="rotate-ccw" class="h-4 w-4"></i><span class="hidden sm:inline">Reset</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Workspace -->
+      <main class="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-2">
+        <!-- Left pane -->
+        <section class="flex min-h-[480px] flex-col overflow-hidden rounded-xl border border-[#1F1F2E] bg-[#0D0D12]">
+          <div class="flex items-center gap-1 border-b border-[#1F1F2E] px-2 pt-2" role="tablist" aria-label="Input">
+            <button id="tab-builder" type="button" role="tab" class="tab-btn">Visual Contact Builder</button>
+            <button id="tab-raw" type="button" role="tab" class="tab-btn">Raw .vcf Code Editor</button>
+            <span id="card-count-badge" class="ml-auto mr-2 rounded-full bg-[#1F1F2E] px-2 py-0.5 text-xs text-zinc-400"></span>
+          </div>
+
+          <!-- Builder -->
+          <div id="pane-builder" class="flex-1 overflow-y-auto p-4">
+            <form id="builder-form" class="space-y-4" autocomplete="off"></form>
+          </div>
+
+          <!-- Raw editor -->
+          <div id="pane-raw" class="hidden flex-1 flex-col overflow-hidden">
+            <div class="flex flex-1 overflow-hidden">
+              <div
+                id="line-numbers"
+                aria-hidden="true"
+                class="w-12 shrink-0 select-none overflow-hidden border-r border-[#1F1F2E] bg-[#000000] py-3 pr-2 text-right font-mono text-xs leading-6 text-zinc-600"
+              ></div>
+              <textarea
+                id="raw-editor"
+                spellcheck="false"
+                class="min-h-[320px] flex-1 resize-none overflow-auto bg-[#000000] p-3 font-mono text-[13px] leading-6 text-zinc-100 caret-[#22D3EE] outline-none placeholder:text-zinc-600"
+                placeholder="Paste or type a .vcf file here…"
+              ></textarea>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-[#1F1F2E] px-3 py-2">
+              <button id="copy-raw-btn" type="button" class="action-btn">
+                <i data-lucide="copy" class="h-4 w-4"></i>Copy Raw .vcf
+              </button>
+              <button id="download-vcf-btn" type="button" class="action-btn-primary">
+                <i data-lucide="download" class="h-4 w-4"></i>Download .vcf
+              </button>
+              <span id="raw-status" class="ml-auto text-xs text-zinc-500"></span>
+            </div>
+            <div id="warnings" class="max-h-44 overflow-y-auto border-t border-[#1F1F2E] px-3 py-2"></div>
+          </div>
+        </section>
+
+        <!-- Right pane -->
+        <section class="flex min-h-[480px] flex-col overflow-hidden rounded-xl border border-[#1F1F2E] bg-[#0D0D12]">
+          <div class="flex items-center gap-1 border-b border-[#1F1F2E] px-2 pt-2" role="tablist" aria-label="Output">
+            <button id="tab-preview" type="button" role="tab" class="tab-btn">Contact Card Preview</button>
+            <button id="tab-batch" type="button" role="tab" class="tab-btn">Batch / Multi-Contact</button>
+            <button id="tab-reference" type="button" role="tab" class="tab-btn">Field Reference</button>
+          </div>
+
+          <!-- Preview -->
+          <div id="pane-preview" class="flex-1 overflow-y-auto p-4">
+            <div id="preview-card"></div>
+            <div class="mt-4 rounded-lg border border-[#1F1F2E] bg-[#000000] p-4">
+              <div class="mb-3 flex items-center justify-between">
+                <h3 class="flex items-center gap-2 text-sm font-semibold">
+                  <i data-lucide="qr-code" class="h-4 w-4 text-[#22D3EE]"></i>Scan this contact
+                </h3>
+                <button id="download-qr-btn" type="button" class="action-btn">
+                  <i data-lucide="image-down" class="h-4 w-4"></i>Download QR PNG
+                </button>
+              </div>
+              <div class="flex flex-col items-center gap-3">
+                <canvas id="qr-canvas" width="220" height="220" class="rounded-lg bg-white p-2"></canvas>
+                <p id="qr-status" class="max-w-md text-center text-xs text-zinc-500">
+                  QR encodes the full vCard text of the selected contact.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Batch -->
+          <div id="pane-batch" class="hidden flex-1 overflow-y-auto p-4">
+            <div id="batch-table"></div>
+          </div>
+
+          <!-- Reference -->
+          <div id="pane-reference" class="hidden flex-1 overflow-y-auto p-4">
+            <p class="mb-3 text-xs leading-relaxed text-zinc-500">
+              Click any property to see its RFC 2426 / RFC 6350 rules — and jump to its line in the raw editor.
+            </p>
+            <div id="reference-list" class="space-y-2"></div>
+            <div id="reference-detail" class="mt-4 hidden rounded-lg border border-[#1F1F2E] bg-[#000000] p-4"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="border-t border-[#1F1F2E] px-4 py-3 text-center text-xs text-zinc-600">
+        Privacy first: parsing, validation, QR generation, and export all run locally in your browser.
+        No user data leaves this page — there are no network calls, trackers, or analytics.
+        vCard 3.0 per RFC 2426 · vCard 4.0 per RFC 6350.
+      </footer>
+    </div>
+
+    <!-- Drag & drop overlay -->
+    <div
+      id="drop-overlay"
+      class="pointer-events-none fixed inset-0 z-30 hidden place-items-center bg-black/80"
+    >
+      <div class="rounded-2xl border-2 border-dashed border-[#22D3EE] bg-[#0D0D12] px-10 py-8 text-center">
+        <i data-lucide="file-down" class="mx-auto mb-2 h-8 w-8 text-[#22D3EE]"></i>
+        <p class="text-lg font-semibold">Drop a .vcf file to load it</p>
+        <p class="text-sm text-zinc-500">Parsed entirely in your browser</p>
+      </div>
+    </div>
+
+    <input id="file-input" type="file" accept=".vcf,.vcard,text/vcard,text/plain" class="hidden" />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,90 @@
+# Deploy vCard Workbench to GitHub Pages
+#
+# Rationale for the three-job split (standing rule, 2026-11-25):
+# a single job that uploads the Pages artifact and deploys it in the same
+# job hits the "Found 0 artifact(s)" transient — deploy-pages cannot see an
+# artifact uploaded moments earlier in the same job. Splitting into
+# test -> build -> deploy as separate jobs is the durable fix, and a failed
+# deploy job can then just be re-run on its own. Never merge upload + deploy
+# back into one job.
+#
+# Also: a workflow re-run after the build job already uploaded its artifact
+# fails with "Multiple artifacts named github-pages were unexpectedly found".
+# If that happens, delete ALL `github-pages` artifacts from that run (the run
+# page's Artifacts list can under-report the count — trust the header count),
+# then re-run the failed job. A fresh push also works, since a new run starts
+# with zero artifacts.
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test & typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test
+      - name: Typecheck
+        run: npm run typecheck
+
+  build:
+    name: Build & upload Pages artifact
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build static site
+        run: npm run build
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
